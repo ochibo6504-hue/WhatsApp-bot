@@ -203,7 +203,7 @@ async function startBot() {
     isConnected = true
   }
 
-  // Simple message replies
+    // Only owner can command the bot
 sock.ev.on('messages.upsert', async ({ messages, type }) => {
   if (type !== 'notify') return
 
@@ -211,17 +211,15 @@ sock.ev.on('messages.upsert', async ({ messages, type }) => {
   if (!msg.message || msg.key.fromMe) return
 
   const remoteJid = msg.key.remoteJid
-  const sender = msg.key.participant || remoteJid   // works for both private & groups
+  const sender = msg.key.participant || remoteJid
 
-  // Get the bot's own number (without @s.whatsapp.net)
+  // Get the bot's own number
   const botNumber = (sock.user?.id || '').split(':')[0].split('@')[0]
-
-  // Only allow messages from the bot's own number (owner)
   const senderNumber = sender.split('@')[0].split(':')[0]
 
+  // Only allow the bot's own number
   if (senderNumber !== botNumber) {
-    // Ignore messages from other people
-    return
+    return // Ignore everyone else
   }
 
   const text =
@@ -231,7 +229,7 @@ sock.ev.on('messages.upsert', async ({ messages, type }) => {
 
   console.log(`📩 Command from owner: ${text}`)
 
-  // === Commands ===
+  // ===== Commands =====
   if (text.toLowerCase() === 'ping') {
     await sock.sendMessage(remoteJid, { text: 'pong 🏓' })
   }
@@ -241,7 +239,5 @@ sock.ev.on('messages.upsert', async ({ messages, type }) => {
       text: 'Hello Owner! Bot is online on Render 🚀'
     })
   }
-
-  // Add more owner-only commands below
-})  
+}) 
 startBot()
