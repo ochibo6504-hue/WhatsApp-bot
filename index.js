@@ -276,10 +276,22 @@ async function startBot() {
 
     // Only react in the owner's own chat
     if (chatNumber !== OWNER_NUMBER) {
-      console.log('Ignored chat:', remoteJid)
+          const remoteJid = msg.key.remoteJid
+    if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@g.us')) return
+
+    const num = (jid) => (jid || '').split('@')[0].split(':')[0]
+
+    // WhatsApp may use phone JIDs or @lid IDs, so accept any ID that belongs to the owner
+    const ownerIds = new Set(
+      [OWNER_NUMBER, process.env.OWNER_LID, num(sock.user?.id), num(sock.user?.lid)].filter(Boolean)
+    )
+    const chatIds = [num(remoteJid), num(msg.key.remoteJidAlt)].filter(Boolean)
+
+    // Only react in the owner's own chat
+    if (!chatIds.some((id) => ownerIds.has(id))) {
+      console.log('Ignored chat:', remoteJid, msg.key.remoteJidAlt || '')
       return
     }
-
     const text = (
       msg.message.conversation ||
       msg.message.extendedTextMessage?.text ||
