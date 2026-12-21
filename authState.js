@@ -1,6 +1,13 @@
 import pg from 'pg'
 import { BufferJSON, initAuthCreds, proto } from 'baileys'
 
+// This bot's own table, so it never reads or deletes another bot's sessions.
+// Give every bot that shares the database a different SESSION_TABLE value.
+const TABLE = (process.env.SESSION_TABLE || 'swiftech_auth').toLowerCase()
+if (!/^[a-z_][a-z0-9_]{0,62}$/.test(TABLE)) {
+  throw new Error('SESSION_TABLE may only use letters, numbers and _ and must not start with a number')
+}
+
 let pool = null
 let ready = null
 
@@ -13,7 +20,7 @@ function getPool(connectionString) {
       max: 5
     })
     ready = pool
-      .query('create table if not exists auth (id text primary key, data text not null)')
+      .query(`create table if not exists ${TABLE} (id text primary key, data text not null)`)
       .catch((err) => {
         pool = null
         ready = null
@@ -23,8 +30,8 @@ function getPool(connectionString) {
   return ready.then(() => pool)
 }
 
-// The "main" session keeps the old row names (creds, pre-key-1, ...), so your
-// existing login keeps working. Every other session is stored as "<number>:<row>".
+// The "main" session uses plain row names (creds, pre-key-1, ...).
+// Every other session is stored as "<number>:<row>".
 export async function usePostgresAuthState(connectionString, sessionId = 'main') {
   const db = await getPool(connectionString)
   const prefix = sessionId === 'main' ? '' : `${sessionId}:`
@@ -32,14 +39,14 @@ export async function usePostgresAuthState(connectionString, sessionId = 'main')
 
   const write = (id, data) =>
     db.query(
-      'insert into auth (id, data) values ($1, $2) on conflict (id) do update set data = excluded.data',
+      `insert into ${TABLE} (id, data) values ($1, $2) on conflict (id) do update set data = excluded.data`,
       [k(id), JSON.stringify(data, BufferJSON.replacer)]
     )
   const read = async (id) => {
-    const { rows } = await db.query('select data from auth where id = $1', [k(id)])
+    const { rows } = await db.query(`select data from ${TABLE} where id = $1`, [k(id)])
     return rows[0] ? JSON.parse(rows[0].data, BufferJSON.reviver) : null
   }
-  const remove = (id) => db.query('delete from auth where id = $1', [k(id)])
+  const remove = (id) => db.query(`delete from ${TABLE} where id = $1`, [k(id)])
 
   const creds = (await read('creds')) || initAuthCreds()
 
@@ -82,7 +89,7 @@ export async function usePostgresAuthState(connectionString, sessionId = 'main')
 export async function listSessions(connectionString) {
   const db = await getPool(connectionString)
   const { rows } = await db.query(
-    "select id, data from auth where id = 'creds' or id ~ '^[0-9]+:creds$'"
+    `select id, data from ${TABLE} where id = 'creds' or id ~ '^[0-9]+:creds$'`
   )
   const out = []
   for (const r of rows) {
@@ -101,8 +108,8 @@ export async function listSessions(connectionString) {
 export async function deleteSession(connectionString, sessionId) {
   const db = await getPool(connectionString)
   if (sessionId === 'main') {
-    await db.query("delete from auth where id !~ '^[0-9]+:'")
+    await db.query(`delete from ${TABLE} where id !~ '^[0-9]+:'`)
   } else {
-    await db.query('delete from auth where id like $1', [`${sessionId}:%`])
+    await db.query(`delete from ${TABLE} where id like $1`, [`${sessionId}:%`])
   }
 }
