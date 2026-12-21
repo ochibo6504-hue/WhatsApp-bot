@@ -204,24 +204,44 @@ async function startBot() {
   }
 
   // Simple message replies
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return
-    const msg = messages[0]
-    if (!msg.message || msg.key.fromMe) return
+sock.ev.on('messages.upsert', async ({ messages, type }) => {
+  if (type !== 'notify') return
 
-    const remoteJid = msg.key.remoteJid
-    const text = msg.message.conversation || msg.message.extendedTextMessage?.text || ''
+  const msg = messages[0]
+  if (!msg.message || msg.key.fromMe) return
 
-    if (text.toLowerCase() === 'ping') {
-      await sock.sendMessage(remoteJid, { text: 'pong 🏓' })
-    }
+  const remoteJid = msg.key.remoteJid
+  const sender = msg.key.participant || remoteJid   // works for both private & groups
 
-    if (['hi', 'hello', 'hey'].includes(text.toLowerCase())) {
-      await sock.sendMessage(remoteJid, {
-        text: 'Hello! Bot is online on Render 🚀'
-      })
-    }
-  })
-}
+  // Get the bot's own number (without @s.whatsapp.net)
+  const botNumber = (sock.user?.id || '').split(':')[0].split('@')[0]
 
+  // Only allow messages from the bot's own number (owner)
+  const senderNumber = sender.split('@')[0].split(':')[0]
+
+  if (senderNumber !== botNumber) {
+    // Ignore messages from other people
+    return
+  }
+
+  const text =
+    msg.message.conversation ||
+    msg.message.extendedTextMessage?.text ||
+    ''
+
+  console.log(`📩 Command from owner: ${text}`)
+
+  // === Commands ===
+  if (text.toLowerCase() === 'ping') {
+    await sock.sendMessage(remoteJid, { text: 'pong 🏓' })
+  }
+
+  if (['hi', 'hello', 'hey'].includes(text.toLowerCase())) {
+    await sock.sendMessage(remoteJid, {
+      text: 'Hello Owner! Bot is online on Render 🚀'
+    })
+  }
+
+  // Add more owner-only commands below
+})  
 startBot()
