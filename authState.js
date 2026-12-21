@@ -1,22 +1,27 @@
-import { MongoClient } from 'mongodb'
+import pg from 'pg'
 import { BufferJSON, initAuthCreds, proto } from 'baileys'
 
-export async function useMongoAuthState(uri) {
-  const client = new MongoClient(uri)
-  await client.connect()
-  const col = client.db('whatsapp').collection('auth')
+export async function usePostgresAuthState(connectionString) {
+  const pool = new pg.Pool({
+    connectionString,
+    ssl: { rejectUnauthorized: false },
+    max: 3
+  })
+
+  await pool.query(
+    'create table if not exists auth (id text primary key, data text not null)'
+  )
 
   const write = (id, data) =>
-    col.replaceOne(
-      { _id: id },
-      { _id: id, data: JSON.stringify(data, BufferJSON.replacer) },
-      { upsert: true }
+    pool.query(
+      'insert into auth (id, data) values ($1, $2) on conflict (id) do update set data = excluded.data',
+      [id, JSON.stringify(data, BufferJSON.replacer)]
     )
   const read = async (id) => {
-    const doc = await col.findOne({ _id: id })
-    return doc ? JSON.parse(doc.data, BufferJSON.reviver) : null
+    const { rows } = await pool.query('select data from auth where id = $1', [id])
+    return rows[0] ? JSON.parse(rows[0].data, BufferJSON.reviver) : null
   }
-  const remove = (id) => col.deleteOne({ _id: id })
+  const remove = (id) => pool.query('delete from auth where id = $1', [id])
 
   const creds = (await read('creds')) || initAuthCreds()
 
@@ -42,7 +47,9 @@ export async function useMongoAuthState(uri) {
           for (const category in data) {
             for (const id in data[category]) {
               const value = data[category][id]
-              tasks.push(value ? write(`${category}-${id}`, value) : remove(`${category}-${id}`))
+              tasks.push(
+                value ? write(`${category}-${id}`, value) : remove(`${category}-${id}`)
+              )
             }
           }
           await Promise.all(tasks)
